@@ -7,7 +7,7 @@ const bundle = readFileSync(new URL('../assets/index-C_N6_LWa.js', import.meta.u
 const listSource = bundle.slice(bundle.indexOf('Cb=({') + 3, bundle.indexOf(',Eb=({'));
 const appSource = bundle.slice(bundle.indexOf('function Hb(){'), bundle.indexOf('Kh.createRoot'));
 
-function harness() {
+function harness(storage = {}) {
   const slots = new Map();
   let current, index;
   const node = (type, props) => ({ type, props });
@@ -24,7 +24,9 @@ function harness() {
       useMemo: fn => fn(),
       useRef: value => ({ current: value })
     },
-    localStorage: { getItem: () => null },
+    localStorage: { getItem: key => storage[key] || null },
+    _f: (...args) => { context.syncs.push(args); return Promise.resolve(); },
+    syncs: [],
     df: () => null, Vo: [], $o: [], pf: [], sm: [], yi: [],
     console
   };
@@ -38,7 +40,7 @@ function harness() {
       return fn(props);
     },
     unmountList() { slots.delete('list'); },
-    App, List
+    App, List, syncs: context.syncs
   };
 }
 
@@ -92,4 +94,21 @@ test('teacher and other list filters survive detail, append wizard, save and bac
   component(app(), 'Cb').onOpenQuickWizard('class-one');
   component(app(), 'Ab').onCancel();
   assert.equal(component(app(), 'Cb').viewState.teacher, 'Soup');
+});
+
+test('edited schedules synchronize the updated data and locked edits do not apply', () => {
+  const h = harness({
+    beavers_gist_id: 'test-gist', beavers_github_token: 'test-token', beavers_auto_sync: 'true',
+    beavers_schedules: JSON.stringify([{ id: 'class-one', textbook: 'BE2', lessons: [] }])
+  });
+  const app = () => h.render('app', h.App);
+  component(app(), '_b').setActiveTab('schedules');
+  component(app(), 'Cb').onSelectSchedule({ id: 'class-one', lessons: [] });
+  const updated = { id: 'class-one', lessons: [{ id: 'new', date: '2026-11-01' }] };
+  assert.equal(component(app(), 'Eb').onApplySchedule(updated), false);
+  assert.equal(h.syncs.length, 0);
+  component(app(), 'kb').onSuccess();
+  assert.equal(component(app(), 'Eb').onApplySchedule(updated), true);
+  assert.equal(h.syncs.length, 1);
+  assert.equal(h.syncs[0][2].schedules[0].lessons[0].id, 'new');
 });
