@@ -114,6 +114,7 @@ test('class detail filters a month, selects its lessons, confirms batch deletion
     setTimeout() {}, alert(message) { throw new Error(message); }
   };
   for (const match of source.matchAll(/s\.jsxs?\((\w+),/g)) globals[match[1]] = match[1];
+  vm.runInNewContext(bundle.slice(bundle.indexOf('function isExamLesson('), bundle.indexOf('function Hb(){')), globals);
   const Detail = vm.runInNewContext('(' + source + ')', globals);
   let current = plain(schedule), authorized = true;
   const props = () => ({ schedule: current, templates: [template], holidays: [],
