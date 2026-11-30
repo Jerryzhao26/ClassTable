@@ -41,27 +41,25 @@ function findAll(tree, predicate) {
   return [...(predicate(tree) ? [tree] : []), ...[tree.props?.children].flat(Infinity).flatMap(child => findAll(child, predicate))];
 }
 
-test('page starts at this month, changes date range, filters teachers and displays invalid/empty states', () => {
+test('page defaults to this month and uses one month picker for whole-month filtering', () => {
   const render = () => { cursor = 0; return context.ExamSchedulePage({ schedules }); };
   const highlightedRows = tree => findAll(tree, item => item.type === 'tr' && item.props.style?.backgroundColor === '#ffe4e6');
   let tree = render();
   let inputs = findAll(tree, item => item.type === 'input');
-  assert.equal(inputs[0].props.value, context.examMonthRange().start);
-  assert.equal(inputs[1].props.value, context.examMonthRange().end);
-  inputs[0].props.onChange({ target: { value: '2026-12-01' } });
-  inputs[1].props.onChange({ target: { value: '2026-12-31' } });
+  assert.equal(inputs.length, 1);
+  assert.equal(inputs[0].props.type, 'month');
+  assert.equal(inputs[0].props.value, context.examMonthRange().start.slice(0, 7));
+  inputs[0].props.onChange({ target: { value: '2026-12' } });
   tree = render();
   assert.equal(highlightedRows(tree).length, 4);
   findAll(tree, item => item.type === 'select')[0].props.onChange({ target: { value: 'Ann' } });
   assert.equal(highlightedRows(render()).length, 1);
-  inputs = findAll(tree, item => item.type === 'input');
-  inputs[0].props.onChange({ target: { value: '2027-02-01' } });
+  inputs[0].props.onChange({ target: { value: '' } });
   tree = render();
   assert.equal(findAll(tree, item => item.props.role === 'alert').length, 1);
-  inputs[1].props.onChange({ target: { value: '2027-02-28' } });
+  inputs[0].props.onChange({ target: { value: '2027-02' } });
   assert.equal(highlightedRows(render()).length, 0);
   findAll(tree, item => item.type === 'button' && item.props.children === '本月')[0].props.onClick();
   inputs = findAll(render(), item => item.type === 'input');
-  assert.equal(inputs[0].props.value, context.examMonthRange().start);
-  assert.equal(inputs[1].props.value, context.examMonthRange().end);
+  assert.equal(inputs[0].props.value, context.examMonthRange().start.slice(0, 7));
 });

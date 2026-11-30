@@ -4542,13 +4542,14 @@ function examScheduleRows(schedules, start, end, teacher = "all") {
 }
 
 function ExamSchedulePage({ schedules }) {
-  const [start, setStart] = _.useState(() => examMonthRange().start);
-  const [end, setEnd] = _.useState(() => examMonthRange().end);
+  const [month, setMonth] = _.useState(() => examMonthRange().start.slice(0, 7));
   const [teacher, setTeacher] = _.useState("all");
   const teachers = [...new Set(schedules.flatMap(schedule => (schedule.lessons || [])
     .filter(isExamLesson).map(lesson => lesson.teacher || schedule.teacher).filter(Boolean)))].sort();
-  const rows = examScheduleRows(schedules, start, end, teacher);
-  const invalid = !start || !end || start > end;
+  const invalid = !/^\d{4}-(0[1-9]|1[0-2])$/.test(month);
+  const [year, monthNumber] = month.split("-").map(Number);
+  const range = invalid ? { start: "", end: "" } : examMonthRange(new Date(year, monthNumber - 1, 1));
+  const rows = examScheduleRows(schedules, range.start, range.end, teacher);
   const statusLabel = { completed: "已上课", scheduled: "待上课", cancelled: "已取消/停课", holiday: "休课", makeup: "补课" };
   const field = (label, input) => s.jsxs("label", { className: "text-xs font-bold text-slate-600 space-y-1", children: [s.jsx("span", { className: "block", children: label }), input] });
   const inputClass = "px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white";
@@ -4557,18 +4558,17 @@ function ExamSchedulePage({ schedules }) {
       s.jsx("h1", { className: "text-xl font-extrabold text-slate-900", children: "单元测试安排" }),
       s.jsx("p", { className: "text-sm text-slate-500", children: "自动汇总课次编号、教学内容或备注中包含“考试”的安排，包括“复习考试”。与课表保持同步。" }),
       s.jsxs("div", { className: "flex flex-wrap items-end gap-3", children: [
-        field("开始日期", s.jsx("input", { type: "date", value: start, className: inputClass, onChange: event => setStart(event.target.value) })),
-        field("结束日期", s.jsx("input", { type: "date", value: end, className: inputClass, onChange: event => setEnd(event.target.value) })),
+        field("月份", s.jsx("input", { type: "month", value: month, className: inputClass, onChange: event => setMonth(event.target.value) })),
         field("授课老师", s.jsxs("select", { value: teacher, className: inputClass, onChange: event => setTeacher(event.target.value), children: [
           s.jsx("option", { value: "all", children: "全部老师" }),
           ...teachers.map(name => s.jsx("option", { value: name, children: name }, name))
         ] })),
         s.jsx("button", { type: "button", className: "px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-bold", onClick: () => {
-          const range = examMonthRange(); setStart(range.start); setEnd(range.end);
+          setMonth(examMonthRange().start.slice(0, 7));
         }, children: "本月" })
       ] }),
-      invalid ? s.jsx("p", { role: "alert", className: "text-sm text-rose-700", children: "请选择完整日期范围，结束日期不能早于开始日期。" }) :
-        s.jsx("p", { className: "text-sm font-bold text-rose-700", children: start + " 至 " + end + " · 共 " + rows.length + " 次测试 · 涉及 " + new Set(rows.map(row => row.schedule.id)).size + " 个班级" })
+      invalid ? s.jsx("p", { role: "alert", className: "text-sm text-rose-700", children: "请选择有效月份。" }) :
+        s.jsx("p", { className: "text-sm font-bold text-rose-700", children: year + "年" + monthNumber + "月 · 共 " + rows.length + " 次测试 · 涉及 " + new Set(rows.map(row => row.schedule.id)).size + " 个班级" })
     ] }),
     !invalid && (rows.length ? s.jsx("div", { className: "bg-white border border-slate-200 rounded-2xl overflow-x-auto", children:
       s.jsxs("table", { className: "w-full text-left text-xs", style: { minWidth: 1000 }, children: [
@@ -4580,7 +4580,7 @@ function ExamSchedulePage({ schedules }) {
           statusLabel[lesson.status] || lesson.status || "待上课"
         ].map((value, index) => s.jsx("td", { className: "px-3 py-3 align-top", style: { whiteSpace: index === 6 || index === 7 ? "normal" : "nowrap" }, children: value }, index)) }, schedule.id + "_" + lesson.id)) })
       ] })
-    }) : s.jsx("div", { className: "bg-white p-10 rounded-2xl border border-slate-200 text-center text-slate-500", children: "所选时间范围和老师下暂无测试安排。课表中的考试安排会自动显示在这里。" }))
+    }) : s.jsx("div", { className: "bg-white p-10 rounded-2xl border border-slate-200 text-center text-slate-500", children: "所选月份和老师下暂无测试安排。课表中的考试安排会自动显示在这里。" }))
   ] });
 }
 
