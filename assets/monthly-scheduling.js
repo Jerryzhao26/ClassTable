@@ -6,7 +6,7 @@
   }
 
   function summarize(schedule, lessons, renumber = true) {
-    const ordered = [...lessons].sort((a, b) => a.date.localeCompare(b.date) || (a.timeSlot || '').localeCompare(b.timeSlot || ''));
+    const ordered = lessons.map(({ status, ...lesson }) => lesson).sort((a, b) => a.date.localeCompare(b.date) || (a.timeSlot || '').localeCompare(b.timeSlot || ''));
     return {
       ...schedule,
       lessons: renumber ? ordered.map((lesson, index) => ({ ...lesson, lessonIndex: index + 1 })) : ordered,
@@ -25,19 +25,19 @@
     return summarize(schedule, schedule.lessons.filter(lesson => !selected.has(lesson.id)), renumber);
   }
 
-  function replaceMonth(schedule, month, generated, replaceCompleted = false) {
+  function replaceMonth(schedule, month, generated) {
     const bounds = monthBounds(month);
     if (!generated.length) throw new Error('本月没有可生成的课次，请调整日期或上课时段');
     const inMonth = lesson => lesson.date >= bounds.start && lesson.date <= bounds.end;
-    if (generated.some(lesson => !inMonth(lesson) || lesson.status !== 'scheduled')) {
+    if (generated.some(lesson => !inMonth(lesson))) {
       throw new Error('重排课次必须全部位于所选月份');
     }
-    const kept = schedule.lessons.filter(lesson => !inMonth(lesson) || (!replaceCompleted && lesson.status === 'completed'));
+    const kept = schedule.lessons.filter(lesson => !inMonth(lesson));
     const keys = new Set(kept.map(lesson => lesson.date + '|' + lesson.timeSlot));
     const token = Date.now().toString(36) + Math.random().toString(36).slice(2);
     const added = generated.map((lesson, index) => {
       const key = lesson.date + '|' + lesson.timeSlot;
-      if (keys.has(key)) throw new Error('新课次与保留的已上课记录重复，请调整日期或时段');
+      if (keys.has(key)) throw new Error('新课次日期和时段重复，请调整日期或时段');
       keys.add(key);
       return { ...lesson, id: schedule.id + '_monthly_' + token + '_' + index };
     });
@@ -49,7 +49,7 @@
     return function MonthlyReplanModal({ schedule, templates, holidays, initialMonth, onApply, onClose }) {
       const [month, setMonth] = React.useState(initialMonth);
       const monthLessons = schedule.lessons.filter(lesson => lesson.date.startsWith(month)).sort((a, b) => a.date.localeCompare(b.date));
-      const firstPending = monthLessons.find(lesson => lesson.status !== 'completed') || monthLessons[0];
+      const firstPending = monthLessons[0];
       const pickTemplate = lesson => templates.find(template => template.textbook === (lesson?.textbook || schedule.textbook)) || templates.find(template => template.id === schedule.templateId) || templates[0];
       const flatten = template => {
         if (!template) return [];
@@ -63,12 +63,10 @@
       const [start, setStart] = React.useState(firstPending?.date || month + '-01');
       const [slots, setSlots] = React.useState(() => (schedule.slots?.length ? schedule.slots : [{ dayOfWeek: 6, startTime: '09:00', endTime: '11:00' }]).map(slot => ({ ...slot })));
       const [skipHolidays, setSkipHolidays] = React.useState(true);
-      const [replaceCompleted, setReplaceCompleted] = React.useState(false);
       const [applyError, setApplyError] = React.useState('');
       const template = templates.find(item => item.id === templateId);
       const courses = flatten(template);
-      const completed = monthLessons.filter(lesson => lesson.status === 'completed');
-      const removed = monthLessons.filter(lesson => replaceCompleted || lesson.status !== 'completed');
+      const removed = monthLessons;
       let generated = [], error = '';
       try {
         const bounds = monthBounds(month);
@@ -76,13 +74,12 @@
         if (!start || start < bounds.start || start > bounds.end) throw new Error('开始日期必须位于所选月份');
         if (!slots.length) throw new Error('请至少选择一个上课日');
         if (slots.some(slot => !slot.startTime || !slot.endTime || slot.startTime >= slot.endTime)) throw new Error('结束时间必须晚于开始时间');
-        const protectedDates = replaceCompleted ? [] : completed.map(lesson => ({ startDate: lesson.date, endDate: lesson.date, name: '保留已上课记录' }));
         const exclusions = skipHolidays ? holidays.map(holiday => ({ ...holiday, startDate: holiday.startDate || holiday.date, endDate: holiday.endDate || holiday.date })) : [];
         generated = generate({
           level: template, template, teacher: schedule.teacher, classroom: schedule.classroom,
           slots, startDateStr: start, endDateStr: bounds.end, scheduleMode: 'date_range', totalLessons: 300,
           startUnit: courses[courseStart].unit, startLessonInUnit: courses[courseStart].lessonInUnit,
-          holidays: [...exclusions, ...protectedDates], skipHolidays: true
+          holidays: exclusions, skipHolidays: true
         }).map((lesson, index) => ({ ...lesson, textbook: template.textbook || template.name,
           unit: courses[courseStart + index]?.unit, lessonInUnit: courses[courseStart + index]?.lessonInUnit,
           lessonCode: courses[courseStart + index]?.code, topic: courses[courseStart + index]?.topic || lesson.topic }));
@@ -93,7 +90,7 @@
       const changeMonth = value => {
         setMonth(value); setApplyError('');
         const lessons = schedule.lessons.filter(lesson => lesson.date.startsWith(value)).sort((a, b) => a.date.localeCompare(b.date));
-        const first = lessons.find(lesson => lesson.status !== 'completed') || lessons[0];
+        const first = lessons[0];
         const selected = pickTemplate(first);
         setTemplateId(selected?.id || '');
         setCourseStart(Math.max(0, flatten(selected).findIndex(lesson => lesson.code === first?.lessonCode)));
@@ -108,7 +105,7 @@
             el('h3', { className: 'font-extrabold text-lg', children: '按月份重新排课 · ' + schedule.className }),
             el('button', { type: 'button', className: buttonClass, onClick: onClose, children: '取消' })
           ] }),
-          el('p', { className: 'text-sm text-slate-600', children: '替换所选月份的原排课。其他月份的日期和教学内容保留，课程序号按日期重新排序。可在班级详情页撤回本次操作。' }),
+          el('p', { className: 'text-sm text-slate-600', children: '替换所选月份的全部原排课，包括过去日期的安排。其他月份的日期和教学内容保留，课程序号按日期重新排序。可在班级详情页撤回本次操作。' }),
           els('div', { className: 'grid grid-cols-1 sm:grid-cols-2 gap-3', children: [
             field('重排月份', el('input', { type: 'month', value: month, className: inputClass, onChange: event => changeMonth(event.target.value) })),
             field('本月开始日期', el('input', { type: 'date', value: start, min: month + '-01', max: /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? monthBounds(month).end : '', className: inputClass, onChange: event => setStart(event.target.value) })),
@@ -127,8 +124,7 @@
             ] }, day);
           }) }),
           els('label', { className: 'flex items-center gap-2 text-sm', children: [el('input', { type: 'checkbox', checked: skipHolidays, onChange: event => setSkipHolidays(event.target.checked) }), '跳过节假日和校休日'] }),
-          els('label', { className: 'flex items-center gap-2 text-sm text-rose-700', children: [el('input', { type: 'checkbox', checked: replaceCompleted, onChange: event => setReplaceCompleted(event.target.checked) }), '同时替换标记为“已上课”的记录（本月 ' + completed.length + ' 节；默认保留）'] }),
-          el('p', { className: 'p-3 rounded-lg bg-indigo-50 text-sm font-bold', children: '将替换 ' + removed.length + ' 节原课次，新增 ' + generated.length + ' 节；保留 ' + (replaceCompleted ? 0 : completed.length) + ' 节已上课记录。' }),
+          el('p', { className: 'p-3 rounded-lg bg-indigo-50 text-sm font-bold', children: '将替换 ' + removed.length + ' 节原课次，新增 ' + generated.length + ' 节。' }),
           !error && el('div', { className: 'max-h-48 overflow-y-auto border border-slate-200 rounded-lg', children: els('table', { className: 'w-full text-xs text-left', children: [
             el('thead', { children: els('tr', { children: ['日期', '时间', '课次', '教学内容'].map(title => el('th', { className: 'p-2', children: title }, title)) }) }),
             el('tbody', { children: generated.map(lesson => els('tr', { children: [lesson.date, lesson.timeSlot, lesson.lessonCode, lesson.topic].map((value, index) => el('td', { className: 'p-2 border-t border-slate-100', children: value }, index)) }, lesson.id)) })
@@ -138,7 +134,7 @@
             el('button', { type: 'button', onClick: onClose, className: buttonClass, children: '取消' }),
             el('button', { type: 'button', disabled: !!error, className: 'px-4 py-2 bg-indigo-600 text-white font-bold rounded-lg disabled:opacity-50', children: '确认替换 ' + month + ' 的排课', onClick: () => {
               try {
-                const updated = replaceMonth(schedule, month, generated, replaceCompleted);
+                const updated = replaceMonth(schedule, month, generated);
                 onApply(updated);
               } catch (err) { setApplyError(err.message); }
             } })

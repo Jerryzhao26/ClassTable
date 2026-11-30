@@ -24,28 +24,27 @@ const schedule = {
   lessons: [lesson('oct', '2026-10-26'), lesson('done', '2026-11-02', 'completed'), lesson('wrong', '2026-11-09', 'scheduled', 'U0L2'), lesson('dec', '2026-12-07')]
 };
 
-test('month replacement retains completed records and all other months without mutating the input', () => {
+test('month replacement replaces every lesson in that month and ignores obsolete status values', () => {
   const before = JSON.stringify(schedule);
   const updated = api.replaceMonth(schedule, '2026-11', [lesson('preview', '2026-11-16')]);
   assert.equal(JSON.stringify(schedule), before);
-  assert.equal(updated.totalLessons, 4);
-  assert.deepEqual(plain(updated.lessons.map(item => item.date)), ['2026-10-26', '2026-11-02', '2026-11-16', '2026-12-07']);
-  for (const id of ['oct', 'done', 'dec']) {
-    const { lessonIndex: unused, ...original } = schedule.lessons.find(item => item.id === id);
+  assert.equal(updated.totalLessons, 3);
+  assert.deepEqual(plain(updated.lessons.map(item => item.date)), ['2026-10-26', '2026-11-16', '2026-12-07']);
+  for (const id of ['oct', 'dec']) {
+    const { lessonIndex: unused, status: obsolete, ...original } = schedule.lessons.find(item => item.id === id);
     const { lessonIndex: changed, ...retained } = updated.lessons.find(item => item.id === id);
     assert.deepEqual(plain(retained), original);
   }
-  assert.equal(updated.lessons[2].status, 'scheduled');
-  assert.notEqual(updated.lessons[2].id, 'preview');
-  assert.equal(api.replaceMonth(schedule, '2026-11', [lesson('new', '2026-11-16')], true).lessons.some(item => item.id === 'done'), false);
+  assert.ok(updated.lessons.every(item => !('status' in item)));
+  assert.notEqual(updated.lessons[1].id, 'preview');
 });
 
-test('rejects invalid months, empty previews, dates outside the month and duplicate protected slots', () => {
+test('rejects invalid months, empty previews, dates outside the month and duplicate new slots', () => {
   assert.equal(api.monthBounds('2028-02').end, '2028-02-29');
   assert.throws(() => api.monthBounds('2026-13'));
   assert.throws(() => api.replaceMonth(schedule, '2026-11', []));
   assert.throws(() => api.replaceMonth(schedule, '2026-11', [lesson('bad', '2026-12-01')]));
-  assert.throws(() => api.replaceMonth(schedule, '2026-11', [lesson('duplicate', '2026-11-02')]));
+  assert.throws(() => api.replaceMonth(schedule, '2026-11', [lesson('one', '2026-11-02'), lesson('two', '2026-11-02')]));
 });
 
 test('batch deletion accepts selected lessons only, updates date bounds and supports empty schedules', () => {
@@ -81,7 +80,7 @@ function nodes(tree, predicate) {
 }
 const textOf = tree => !tree || typeof tree !== 'object' ? String(tree ?? '') : [tree.props?.children].flat(Infinity).map(textOf).join('');
 
-test('monthly modal previews before applying, skips holidays, preserves completed dates and supports Unit 0', () => {
+test('monthly modal previews before applying, skips holidays and supports Unit 0 without status', () => {
   const h = renderer();
   const Modal = api.createModal(h.React, h.jsx, context.hf, context.al, context.Sa, context.xf);
   let applied;
@@ -92,14 +91,15 @@ test('monthly modal previews before applying, skips holidays, preserves complete
   assert.equal(confirm.props.disabled, false);
   confirm.props.onClick();
   assert.deepEqual(plain(applied.lessons.filter(item => item.id.includes('_monthly_')).map(item => [item.date, item.lessonCode])), [
-    ['2026-11-09', 'U0L2'], ['2026-11-23', 'U0L3'], ['2026-11-30', 'U0L4']
+    ['2026-11-02', 'U0L1'], ['2026-11-09', 'U0L2'], ['2026-11-23', 'U0L3'], ['2026-11-30', 'U0L4']
   ]);
-  assert.ok(applied.lessons.some(item => item.id === 'done'));
-  // Moving the start back still skips completed dates without consuming a lesson code.
+  assert.equal(applied.lessons.some(item => item.id === 'done'), false);
+  assert.ok(applied.lessons.every(item => !('status' in item)));
+  // Moving the start date keeps the selected teaching sequence unchanged.
   nodes(tree, node => node.type === 'input' && node.props.type === 'date')[0].props.onChange({ target: { value: '2026-11-01' } });
   tree = h.render(Modal, props);
   nodes(tree, node => node.type === 'button' && textOf(node).startsWith('确认替换'))[0].props.onClick();
-  assert.equal(applied.lessons.find(item => item.id.includes('_monthly_')).lessonCode, 'U0L2');
+  assert.equal(applied.lessons.find(item => item.id.includes('_monthly_')).lessonCode, 'U0L1');
   nodes(tree, node => node.type === 'input' && node.props.type === 'month')[0].props.onChange({ target: { value: '' } });
   tree = h.render(Modal, props);
   assert.equal(nodes(tree, node => node.type === 'button' && textOf(node).startsWith('确认替换'))[0].props.disabled, true);

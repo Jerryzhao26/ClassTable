@@ -32,6 +32,7 @@ function harness(storage = {}) {
   };
   for (const match of (listSource + appSource).matchAll(/s\.jsxs?\((\w+),/g)) context[match[1]] = match[1];
   const List = vm.runInNewContext('(' + listSource + ')', context);
+  vm.runInNewContext(bundle.slice(bundle.indexOf('function withoutLessonStatus('), bundle.indexOf('function examLessonStyle(')), context);
   const App = vm.runInNewContext(appSource + ';Hb', context);
   return {
     render(name, fn, props) {
@@ -111,4 +112,37 @@ test('edited schedules synchronize the updated data and locked edits do not appl
   assert.equal(component(app(), 'Eb').onApplySchedule(updated), true);
   assert.equal(h.syncs.length, 1);
   assert.equal(h.syncs[0][2].schedules[0].lessons[0].id, 'new');
+});
+
+test('legacy lesson statuses are ignored and removed from loaded schedules and backup payloads', () => {
+  const original = { id: 'class-one', textbook: 'BE2', lessons: [
+    { id: 'past', date: '2026-01-01', status: 'scheduled', lessonCode: 'U1L1', topic: '词汇' },
+    { id: 'future', date: '2027-01-01', status: 'completed', lessonCode: '复习考试', topic: '考试', note: '保留备注' }
+  ] };
+  const h = harness({ beavers_schedules: JSON.stringify([original]) });
+  const app = () => h.render('app', h.App);
+  component(app(), '_b').setActiveTab('schedules');
+  const loaded = component(app(), 'Cb').schedules[0];
+  assert.equal(loaded.lessons.length, 2);
+  assert.ok(loaded.lessons.every(lesson => !('status' in lesson)));
+  assert.equal(loaded.lessons[1].note, '保留备注');
+  const payload = component(app(), 'Rb').getPayloadToSave();
+  assert.ok(payload.schedules[0].lessons.every(lesson => !('status' in lesson)));
+  assert.equal(payload.schedules[0].lessons[0].date, original.lessons[0].date);
+});
+
+test('overview edits save lesson content without a status argument and sync the new content', () => {
+  const h = harness({
+    beavers_gist_id: 'test-gist', beavers_github_token: 'test-token', beavers_auto_sync: 'true',
+    beavers_schedules: JSON.stringify([{ id: 'one', lessons: [{ id: 'lesson', date: '2026-12-01', status: 'scheduled', topic: '词汇' }] }])
+  });
+  const app = () => h.render('app', h.App);
+  component(app(), 'kb').onSuccess();
+  component(app(), 'Tb').onUpdateLesson('one', 'lesson', '考试备注', '复习考试', 'U3考试');
+  const saved = component(app(), 'Tb').schedules[0].lessons[0];
+  assert.equal(saved.topic, '复习考试');
+  assert.equal(saved.note, '考试备注');
+  assert.equal(saved.lessonCode, 'U3考试');
+  assert.equal('status' in saved, false);
+  assert.equal(h.syncs[0][2].schedules[0].lessons[0].topic, '复习考试');
 });

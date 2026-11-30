@@ -51,6 +51,7 @@ test('overview, calendar, class detail and print apply pink to the entire lesson
     const highlighted = [];
     const visit = item => {
       if (!item || typeof item !== 'object') return;
+      if (typeof item.props?.children === 'string') assert.doesNotMatch(item.props.children, /待上课|已上课|课次状态|^状态$/);
       if (item.props?.style?.backgroundColor === '#ffe4e6') highlighted.push(item);
       [item.props?.children].flat(Infinity).forEach(visit);
     };

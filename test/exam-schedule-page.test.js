@@ -52,6 +52,7 @@ test('page defaults to this month and uses one month picker for whole-month filt
   inputs[0].props.onChange({ target: { value: '2026-12' } });
   tree = render();
   assert.equal(highlightedRows(tree).length, 4);
+  assert.equal(findAll(tree, item => item.type === 'th' && item.props.children === '状态').length, 0);
   findAll(tree, item => item.type === 'select')[0].props.onChange({ target: { value: 'Ann' } });
   assert.equal(highlightedRows(render()).length, 1);
   inputs[0].props.onChange({ target: { value: '' } });

@@ -21,7 +21,7 @@ test('current textbook changes on the first dated lesson of the new book', () =>
   assert.equal(current(schedule, '2026-11-10').textbook, 'Big English 2');
 });
 
-test('upgrading preserves earlier lessons and waits for the old book to finish', () => {
+test('upgrading preserves earlier lessons and switches textbooks on the scheduled date', () => {
   const bundle = readFileSync(new URL('../assets/index-C_N6_LWa.js', import.meta.url), 'utf8');
   const upgradeSource = bundle.slice(bundle.indexOf('function Fh('), bundle.indexOf('function mf('));
   const upgrade = vm.runInNewContext(upgradeSource + ';Fh', {
@@ -41,7 +41,7 @@ test('upgrading preserves earlier lessons and waits for the old book to finish',
   assert.equal(updated.lessons[1].textbook, 'Next Move');
   assert.equal(updated.lessons[2].textbook, 'Big English 1');
   assert.equal(updated.lessons[2].lessonCode, 'U0L1');
-  assert.equal(current(updated, '2026-11-25').textbook, 'Next Move');
+  assert.equal(current(updated, '2026-11-25').textbook, 'Big English 1');
   updated.lessons[0].status = 'completed';
   updated.lessons[1].status = 'completed';
   assert.equal(current(updated, '2026-11-24').textbook, 'Next Move');
@@ -53,3 +53,4 @@ test('before first class, textbook is marked upcoming', () => {
   assert.equal(result.textbook, 'Big English 1');
   assert.equal(result.upcoming, true);
 });
+
